@@ -1,0 +1,35 @@
+.DS_Store
+Thumbs.db
+~$*.pptx
+~$*.docx
+*.tmp
+
+# Ispis analize stilova koji Quarto ostavlja pri gradnji
+_quarto_internal_scss_error.scss
+
+# Tekst rada — ostaje lokalno, ne objavljuje se
+docs/paper/
+docs/downloads/Pasivno-zamijenjena.*
+
+# Radni dokumenti — ne objavljuju se
+materials/internal-brief.md
+materials/conference-brief.md
+materials/conference-submission.md
+
+# Ulazni tekstovi dizajn sustava, kopije radnih dokumenata odozgo
+design/uploads/
+
+# Izlaz kratkog pregleda (objavljena kopija je u docs/downloads/)
+materials/brief/pregled.pdf
+materials/brief/pregled.typ
+
+# Intermediate Quarto workshop output; published standalone copy is in docs/.
+workshop/slides/slides.html
+workshop/slides/slides_files/
+
+# Speaking-guide thumbnails and layout audit are rebuilt from the lecture PDF.
+/work/speaking-guide/
+
+# Quarto međuspremnik i međuizlaz grafova
+.quarto/
+index_files/

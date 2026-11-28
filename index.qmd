@@ -1,0 +1,123 @@
+---
+title: "Inflacija i cjenovna očekivanja u Hrvatskoj"
+lang: hr
+format:
+  html:
+    embed-resources: true
+    toc: false
+  typst:
+    papersize: a4
+    fontsize: 11pt
+knitr:
+  opts_chunk:
+    dev: png
+    dpi: 180
+execute:
+  echo: false
+  error: false
+---
+
+## Provjera podataka
+
+```{r}
+#| label: provjera
+izvor <- "https://lusiki.github.io/EIZ-radionica/data/processed/croatia_inflation.csv"
+putanja <- file.path("data", "croatia_inflation.csv")
+if (!file.exists(putanja)) {
+  dir.create(dirname(putanja), showWarnings = FALSE)
+  privremena <- tempfile(tmpdir = dirname(putanja))
+  download.file(izvor, privremena, mode = "wb", quiet = TRUE)
+  stopifnot(file.rename(privremena, putanja))
+}
+podaci <- read.csv(putanja, stringsAsFactors = FALSE)
+mjere <- c("hicp_yoy_pct", "expectations_balance")
+stopifnot("Nedostaju potrebni stupci." =
+            all(c("month", "country", mjere) %in% names(podaci)),
+          "Svi se redci moraju odnositi na Hrvatsku." = all(podaci$country == "HR"))
+
+kalendar <- seq(as.Date("2015-01-01"), as.Date("2024-12-01"), by = "month")
+podaci <- podaci[order(podaci$month), ]
+if (!identical(podaci$month, format(kalendar, "%Y-%m"))) {
+  stop("Potrebno je 120 uzastopnih mjeseci od 2015-01 do 2024-12, svaki točno jednom.")
+}
+for (mjera in mjere) {
+  vrijednosti <- podaci[[mjera]]
+  if (!is.numeric(vrijednosti) || any(!is.finite(vrijednosti))) {
+    stop("Stupac ", mjera, " mora sadržavati konačnu brojčanu vrijednost za svaki mjesec.")
+  }
+}
+podaci$datum <- kalendar
+podaci$godina <- as.integer(format(kalendar, "%Y"))
+broj <- function(x, decimale) formatC(x, format = "f", digits = decimale, decimal.mark = ",")
+```
+
+Od siječnja `r min(podaci$godina)`. do prosinca `r max(podaci$godina)`. svaki je mjesec zastupljen jednom. Svih `r nrow(podaci)` mjeseci ima vrijednosti za oba pokazatelja. HICP mjeri promjenu potrošačkih cijena u odnosu na isti mjesec prethodne godine, u postocima. Saldo očekivanih promjena cijena izražen je u bodovima. [Izvor podataka (CSV)](`r izvor`)
+
+## Mjesečno kretanje
+
+```{r}
+#| label: mjesecni-grafovi
+#| fig-width: 7.3
+#| fig-height: 4.8
+#| fig-alt: "Mjesečne linije inflacije i salda očekivanja na zajedničkoj vremenskoj osi. Saldo doseže vrhunac nekoliko mjeseci prije inflacije."
+library(ggplot2)
+oznake <- c("Godišnja stopa inflacije (HICP, %)", "Saldo očekivanih promjena cijena (bodovi)")
+serije <- data.frame(
+  datum = rep(podaci$datum, times = length(mjere)),
+  pokazatelj = factor(rep(oznake, each = nrow(podaci)), levels = oznake),
+  vrijednost = unlist(podaci[mjere], use.names = FALSE)
+)
+ggplot(serije, aes(datum, vrijednost)) +
+  facet_wrap(~ pokazatelj, ncol = 1, scales = "free_y") +
+  geom_hline(yintercept = 0, colour = "grey65", linewidth = 0.35) +
+  geom_line(aes(colour = pokazatelj), linewidth = 0.8, show.legend = FALSE) +
+  scale_colour_manual(values = c("#11635f", "#98421d")) +
+  scale_x_date(breaks = kalendar[format(kalendar, "%m") == "01"], date_labels = "%Y",
+               expand = expansion(mult = 0.02)) +
+  labs(x = "Mjesec (oznake prikazuju siječanj svake godine)", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(strip.text = element_text(hjust = 0, face = "bold"),
+        panel.grid.minor = element_blank(), axis.title.x = element_text(margin = margin(t = 8)))
+```
+
+```{=typst}
+#pagebreak()
+```
+
+## Godišnji prosjeci
+
+Svaki je prosjek aritmetička sredina mjesečnih vrijednosti pokazatelja u toj kalendarskoj godini.
+
+```{r}
+#| label: godisnji-prosjeci
+prosjeci <- aggregate(podaci[mjere], by = list(godina = podaci$godina), FUN = mean)
+prikaz <- prosjeci
+prikaz[mjere] <- lapply(prosjeci[mjere], broj, decimale = 2)
+knitr::kable(prikaz, format = "pipe", align = c("l", "r", "r"),
+             col.names = c("Godina", "Inflacija (HICP, %)", "Saldo očekivanja (bodovi)"))
+```
+
+## Pearsonova korelacija
+
+Svaki koeficijent povezuje godišnju stopu inflacije sa saldom očekivanja zabilježenim u istom mjesecu.
+
+```{r}
+#| label: korelacije
+razdoblja <- data.frame(od = c(2015L, 2015L, 2020L), do = c(2024L, 2019L, 2024L))
+uzorci <- Map(function(od, do) podaci[podaci$godina >= od & podaci$godina <= do, ],
+              razdoblja$od, razdoblja$do)
+r <- vapply(uzorci, function(x) cor(x$hicp_yoy_pct, x$expectations_balance,
+                                    method = "pearson"), numeric(1))
+if (!isTRUE(round(r[1], 4) == 0.6985)) {
+  stop("Korelacija za cijelo razdoblje zaokružena na četiri decimale mora iznositi 0,6985.")
+}
+rezultati <- data.frame(razdoblje = paste(razdoblja$od, razdoblja$do, sep = "–"),
+                        mjeseci = vapply(uzorci, nrow, integer(1)),
+                        korelacija = broj(r, 4))
+knitr::kable(rezultati, format = "pipe", align = c("l", "r", "r"),
+             col.names = c("Razdoblje", "Broj mjeseci", "Pearsonov r"))
+```
+
+## Zaključak
+
+U cijelom razdoblju mjeseci s višom inflacijom uglavnom su imali i viši saldo očekivanih promjena cijena. Ta je povezanost bila jača u ranijem podrazdoblju (`r broj(r[2], 4)`) nego u kasnijem (`r broj(r[3], 4)`). Najvišu prosječnu godišnju stopu inflacije Hrvatska je zabilježila `r prosjeci$godina[which.max(prosjeci$hicp_yoy_pct)]`. godine (`r broj(max(prosjeci$hicp_yoy_pct), 2)` %). I saldo očekivanja te je godine dosegnuo najviši godišnji prosjek od `r broj(max(prosjeci$expectations_balance), 2)` bodova.
